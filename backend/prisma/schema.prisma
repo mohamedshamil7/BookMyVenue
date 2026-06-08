@@ -1,0 +1,164 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+  moduleFormat           = "cjs"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  OWNER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum AuthProvider {
+  EMAIL_PASSWORD
+  GOOGLE
+}
+
+enum OtpPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum AuthAuditAction {
+  REGISTERED
+  EMAIL_VERIFIED
+  LOGIN
+  LOGOUT
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  SESSION_REVOKED
+}
+
+model Identity {
+  id              String          @id @default(uuid())
+
+  email           String          @unique
+
+  role            UserRole        @default(USER)
+
+  isEmailVerified Boolean         @default(false)
+
+  status          AccountStatus   @default(ACTIVE)
+
+  lastLoginAt     DateTime?
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  credentials     Credential[]
+  otpVerifications OtpVerification[]
+  sessions        UserSession[]
+  authAuditLogs AuthAuditLog[]
+
+  @@map("identities")
+}
+
+model Credential {
+  id                String          @id @default(uuid())
+
+  identityId        String
+
+  provider          AuthProvider
+
+  providerUserId    String?
+
+  passwordHash      String?
+
+  isPrimary         Boolean         @default(false)
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  identity          Identity        @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+
+  @@map("credentials")
+}
+
+model OtpVerification {
+  id                String          @id @default(uuid())
+
+  identityId        String?
+
+  email             String
+
+  otpHash           String
+
+  purpose           OtpPurpose
+
+  expiresAt         DateTime
+
+  verifiedAt        DateTime?
+
+  attempts          Int             @default(0)
+
+  createdAt         DateTime        @default(now())
+
+  identity          Identity?       @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([expiresAt])
+
+  @@map("otp_verifications")
+}
+
+model UserSession {
+  id                String          @id @default(uuid())
+
+  identityId        String
+
+  refreshTokenHash  String
+
+  userAgent         String?
+
+  ipAddress         String?
+
+  expiresAt         DateTime
+
+  revokedAt         DateTime?
+
+  createdAt         DateTime        @default(now())
+
+  identity          Identity        @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+
+  @@map("user_sessions")
+}
+
+model AuthAuditLog {
+  id                String          @id @default(uuid())
+
+  identity          Identity?       @relation(fields: [identityId], references: [id], onDelete: SetNull)
+  identityId        String?
+
+  action            AuthAuditAction
+
+  metadata          Json?
+
+  createdAt         DateTime        @default(now())
+
+
+  @@index([identityId])
+
+  @@map("auth_audit_logs")
+}
